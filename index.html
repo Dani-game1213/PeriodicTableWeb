@@ -1,432 +1,807 @@
+<html lang="bg"><script src="https://pygame-web.github.io/archives/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
 
-<!DOCTYPE html>
-<html lang="en-us">
+print("""
+Loading periodic from periodic.apk
+    Pygbag Version : 0.9.2
+    Template Version : 0.9.0
+    Python  : 3.12
+    CDN URL : https://pygame-web.github.io/archives/0.9/
+    Screen  : 1280x720
+    Title   : periodic
+    Folder  : periodic
+    Authors : pgw
+    SPDX-License-Identifier: cookiecutter.spdx
 
-<head>
+""")
+
+
+# screen pixels (real, hardware)
+WIDTH=1024  # 1280
+HEIGHT=600  # 720
+
+# reference/idealized screen pixels
+REFX = 1980
+REFY = 1080
+
+def u(real, ref, v):
+    if abs(v)<0.9999999:
+        result = int( (float(real)/100.0) * (v*1000))
+        if v<0:
+            return real-result
+        return result
+    return int( (real/ref) * v )
+
+def ux(*argv):
+    global WIDTH, REFX
+    acc = 0
+    for v in argv:
+        acc += u(WIDTH, REFX, v)
+    return acc
+
+def uy(*argv):
+    global HEIGHT, REFY
+    acc = 0
+    for v in argv:
+        acc += u(HEIGHT, REFY, v)
+    return acc
+
+
+
+
+# do not rename
+async def custom_site():
+
+    import sys
+    import asyncio
+    import platform
+    import json
+    from pathlib import Path
+
+
+
+    import embed
+
+
+    import pygame
+
+    def compose():
+        pygame.display.update()
+        window.chromakey(None, *screen.get_colorkey(), 40)
+
+    pygame.init()
+    pygame.font.init()
+
+    screen = pygame.display.set_mode([ux(.100),uy(.100)], pygame.SRCALPHA, 32)
+    screen.set_colorkey( (0,0,0,0), pygame.RLEACCEL )
+    screen.fill( (0,0,0,0) )
+
+    compose()
+
+    platform.window.transfer.hidden = true
+    platform.window.canvas.style.visibility = "visible"
+
+
+
+    apk = "periodic.apk"
+
+    bundle = "periodic"
+
+    # the C or js loader could do that but be explicit.
+    appdir = Path(f"/data/data/{bundle}") # /data/data/periodic
+    appdir.mkdir()
+
+
+    # mount apk
+
+    cfg = {
+        "io": "url",
+        "type":"mount",
+        "mount" : {
+            "point" : appdir.as_posix(),
+            "path" : "/",
+        },
+        "path" : f"/ => {appdir.as_posix()}",
+    }
+
+
+    track = platform.window.MM.prepare(apk, json.dumps(cfg))
+
+    marginx = ux(.020) # 20%
+    marginy = uy(.045) # 45%
+
+
+    def pg_bar(pos):
+        nonlocal marginx, marginy
+        # resolution of progress bar, recalculate since it may not be know yet.
+        total = track.len or 10  # avoid div0
+        slot = ux(.060)/ total # 60%
+
+        pygame.draw.rect(screen,(10,10,10),( marginx-ux(10), marginy-uy(10), (total*slot)+ux(20), uy(110) ) )
+        pygame.draw.rect(screen,(0,255,0), ( marginx, marginy, track.pos*slot, uy(90)) )
+
+    # wait until zip mount + overlayfs is complete
+    while not track.ready:
+        pg_bar(track.pos)
+        compose()
+        await asyncio.sleep(.1)
+
+    # fill it up in case it was cached and instant download
+    pg_bar(track.len)
+    compose()
+
+
+    # preloader will change dir and prepend it to sys.path
+    platform.run_main(PyConfig, loaderhome= appdir / "assets", loadermain=None)
+
+
+    # wait preloading complete
+    # that includes images and wasm compilation of bundled modules
+    while embed.counter()<0:
+        await asyncio.sleep(.1)
+
+    main = appdir / "assets" / "main.py"
+
+    # start async top level machinery and add a console.
+    await TopLevel_async_handler.start_toplevel(platform.shell, console=window.python.config.debug)
+
+    # now that apk is mounted we have access to font cache
+    # but we need to fill __file__ that is not yet set
+    __import__(__name__).__file__ = str(main)
+
+
+    # now make a prompt
+    fnt = pygame.sysfont.SysFont("freesans",  uy(80) )
+
+    def ui_callback(pkg, error=None):
+        nonlocal fnt
+        if error:
+            prompt = fnt.render(f"{error}", True, "black")
+        else:
+            prompt = fnt.render(f"Setting [{pkg}] up", True, "black")
+        pg_bar(track.len)
+        screen.blit(prompt, ( marginx+ ux(80), marginy - uy(10) ) )
+        compose()
+
+    # test/wait if user media interaction required
+    if not platform.window.MM.UME:
+        platform.window.showStartPrompt()
+        print("""
+        * Waiting for media user engagement : please click/touch page *
+    """)
+        while not platform.window.MM.UME:
+            await asyncio.sleep(.1)
+
+    # cleanup
+    platform.window.transfer.hidden = true
+    screen.fill( (0,0,0,0) )
+    pygame.display.flip()
+
+    await shell.runpy(main, callback=ui_callback)
+
+
+
+import asyncio
+
+asyncio.run( custom_site() )
+
+
+
+
+
+
+
+
+
+
+
+
+# BEGIN BLOCK
+#
+# now this is the html part you can (and should) customize
+# It is not mandatory : pygame-script when it reads the first line (also called
+# shebang ) of above code create absolute minimal widget set
+# required for running with default rules
+#
+# do not alter that comment block it is separating python code from html code
+# =============================================================================
+# --></script><head><!--
+//=============================================================================
+//
+//
+//
+//
+//
+//
+//
+
+    {%- if cookiecutter.comment != "" -%}
+{{cookiecutter.comment}}
+    {% endif %}
+
+--><script type="application/javascript">
+// END BLOCK
+
+
+
+// this dict is available under PyConfig.config from __main__
+
+config = {
+    xtermjs : "1" ,
+    _sdl2 : "canvas",
+    user_canvas : 0,
+    user_canvas_managed : 0,
+    ume_block : 1,
+    can_close : 0,
+    archive : "periodic",
+    gui_debug : 3,
+    cdn : "https://pygame-web.github.io/archives/0.9/",
+    autorun : 0,
+    PYBUILD : "3.12"
+}
+
+</script>
+
+    <title>Периодична таблица</title>
     <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="height=device-height, initial-scale=1.0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
 
-    <title>Periodic Table</title>
+    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/pythonrc.py">
+    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm.js">
+    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
+    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
 
-    <link rel="icon" href="favicon.png">
+
+    <link rel="icon" type="image/png" href="favicon.png" sizes="16x16">
 
     <style>
-        * {
-            box-sizing: border-box;
+        :root {
+            color-scheme: dark;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #080d18;
+            color: #f3f7ff;
         }
 
-        html, body {
+        * { box-sizing: border-box; }
+
+        body {
+            min-width: 320px;
+            min-height: 100vh;
             margin: 0;
-            width: 100%;
-            height: 100%;
             overflow: hidden;
-            font-family: Arial, sans-serif;
-            background: #070b1c;
+            background:
+                radial-gradient(ellipse at 50% 42%, rgba(32, 67, 111, .24), transparent 49%),
+                #080d18;
+            color: #f3f7ff;
         }
 
-        /* =========================
-           FUTURISTIC LOADING SCREEN
-        ========================= */
-
-        #loading-screen {
+        #transfer.loader-screen {
             position: fixed;
+            z-index: 10;
             inset: 0;
-            z-index: 999999;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
+            gap: 18px;
+            padding: 28px 20px;
+            overflow-x: hidden;
+            overflow-y: auto;
             background:
-                radial-gradient(circle at center, #17234a 0%, #0b1027 45%, #050816 100%);
-            color: white;
-            transition: opacity 0.7s ease, visibility 0.7s ease;
+                radial-gradient(ellipse at 50% 43%, rgba(25, 55, 96, .25), transparent 54%),
+                #080d18;
+            text-align: left;
         }
 
-        #loading-screen.hidden {
-            opacity: 0;
-            visibility: hidden;
+        #transfer.loader-screen[hidden] {
+            display: none !important;
+        }
+
+        #transfer.loader-screen::before,
+        #transfer.loader-screen::after {
+            position: absolute;
+            inset: 0;
+            content: "";
             pointer-events: none;
         }
 
-        .loader-content {
-            width: min(90%, 500px);
-            text-align: center;
+        #transfer.loader-screen::before {
+            background-image:
+                linear-gradient(rgba(133, 166, 207, .045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(133, 166, 207, .045) 1px, transparent 1px);
+            background-size: 54px 54px;
+            mask-image: radial-gradient(ellipse at center, #000 12%, transparent 76%);
         }
 
-        .atom {
+        #transfer.loader-screen::after {
+            inset: auto auto 50% 50%;
+            width: min(760px, 95vw);
+            aspect-ratio: 1;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(48, 113, 181, .09), transparent 68%);
+            transform: translate(-50%, 50%);
+        }
+
+        .loader-card,
+        .loader-note {
             position: relative;
-            width: 150px;
-            height: 150px;
-            margin: 0 auto 35px;
+            z-index: 1;
+            width: min(100%, 520px);
         }
 
-        .nucleus {
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background: #00eaff;
-            box-shadow:
-                0 0 15px #00eaff,
-                0 0 35px #00eaff,
-                0 0 60px #7b5cff;
-        }
-
-        .orbit {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 140px;
-            height: 55px;
-            border: 2px solid rgba(0, 234, 255, 0.8);
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            box-shadow: 0 0 12px rgba(0, 234, 255, 0.35);
-        }
-
-        .orbit.one {
-            animation: rotate-one 3s linear infinite;
-        }
-
-        .orbit.two {
-            transform: translate(-50%, -50%) rotate(60deg);
-            animation: rotate-two 3s linear infinite;
-        }
-
-        .orbit.three {
-            transform: translate(-50%, -50%) rotate(-60deg);
-            animation: rotate-three 3s linear infinite;
-        }
-
-        @keyframes rotate-one {
-            from { transform: translate(-50%, -50%) rotate(0deg); }
-            to { transform: translate(-50%, -50%) rotate(360deg); }
-        }
-
-        @keyframes rotate-two {
-            from { transform: translate(-50%, -50%) rotate(60deg); }
-            to { transform: translate(-50%, -50%) rotate(420deg); }
-        }
-
-        @keyframes rotate-three {
-            from { transform: translate(-50%, -50%) rotate(-60deg); }
-            to { transform: translate(-50%, -50%) rotate(300deg); }
-        }
-
-        .loader-title {
-            font-size: clamp(26px, 5vw, 42px);
-            font-weight: 800;
-            letter-spacing: 5px;
-            margin-bottom: 12px;
-            background: linear-gradient(90deg, #00eaff, #a58bff);
-            background-clip: text;
-            -webkit-background-clip: text;
-            color: transparent;
-            text-shadow: 0 0 25px rgba(0, 234, 255, 0.15);
-        }
-
-        .loader-subtitle {
-            color: #a9b8df;
-            font-size: 13px;
-            letter-spacing: 3px;
-            margin-bottom: 35px;
-        }
-
-        .progress-container {
-            width: 100%;
-            height: 8px;
-            background: rgba(255,255,255,0.12);
-            border-radius: 20px;
+        .loader-card {
+            flex: 0 0 auto;
+            padding: clamp(24px, 5vw, 40px);
             overflow: hidden;
-            box-shadow: 0 0 15px rgba(0,234,255,0.12);
+            border: 1px solid rgba(151, 181, 222, .15);
+            border-radius: 22px;
+            background: linear-gradient(150deg, rgba(19, 30, 49, .96), rgba(12, 20, 35, .97));
+            box-shadow: 0 28px 90px rgba(0, 0, 0, .38), inset 0 1px rgba(255, 255, 255, .035);
         }
 
-        #progress-bar {
-            width: 0%;
-            height: 100%;
-            border-radius: 20px;
-            background: linear-gradient(90deg, #00eaff, #8b5cff);
-            box-shadow: 0 0 15px #00eaff;
-            transition: width 0.1s linear;
-        }
-
-        #progress-text {
-            margin-top: 15px;
-            color: #00eaff;
-            font-size: 14px;
-            letter-spacing: 2px;
-        }
-
-        .loader-footer {
+        .loader-card::before {
             position: absolute;
-            bottom: 25px;
-            color: #64749e;
-            font-size: 11px;
-            letter-spacing: 2px;
+            top: 0;
+            left: 12%;
+            width: 76%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(99, 194, 255, .55), transparent);
+            content: "";
         }
 
-        /* =========================
-           ORIGINAL PYGAME ELEMENTS
-        ========================= */
-
-        #canvas {
-            visibility: visible;
-            display: block;
-            margin: auto;
-            outline: none;
+        .loader-topline,
+        .loader-brand,
+        .loader-progress-heading,
+        .loader-progress-foot,
+        .loader-facts,
+        .loader-fact {
+            display: flex;
+            align-items: center;
         }
 
-        #transfer {
-            display: block;
+        .loader-topline,
+        .loader-progress-heading,
+        .loader-progress-foot { justify-content: space-between; }
+
+        .loader-brand { gap: 11px; }
+
+        .brand-mark {
+            display: grid;
+            width: 38px;
+            height: 38px;
+            place-items: center;
+            border: 1px solid rgba(102, 194, 255, .3);
+            border-radius: 12px;
+            background: linear-gradient(145deg, rgba(57, 141, 211, .2), rgba(51, 79, 148, .14));
+            color: #9cddff;
+            font-size: 13px;
+            font-weight: 750;
+            letter-spacing: -.06em;
         }
 
-        #system, #box, #crt, #html {
+        .brand-copy { display: grid; gap: 3px; }
+        .brand-kicker,
+        .loader-eyebrow,
+        .loader-fact span,
+        .loader-progress-foot,
+        .edition-pill,
+        .loader-note {
+            color: #8293ac;
+            font-size: 10px;
+            font-weight: 650;
+            letter-spacing: .13em;
+            text-transform: uppercase;
+        }
+
+        .brand-name { font-size: 13px; font-weight: 760; letter-spacing: .1em; }
+        .brand-name span { color: #69c8ff; }
+
+        .edition-pill {
+            padding: 7px 9px;
+            border: 1px solid rgba(151, 181, 222, .14);
+            border-radius: 999px;
+            background: rgba(144, 169, 205, .055);
+            color: #a7b6cb;
+            font-size: 9px;
+            letter-spacing: .1em;
+        }
+
+        .loader-main { padding: 35px 0 30px; text-align: center; }
+
+        .atom-stage {
             position: relative;
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 22px;
+            filter: drop-shadow(0 0 24px rgba(49, 158, 232, .13));
         }
 
-        #pyconsole {
-            display: none;
+        .atom-orbit {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 94px;
+            height: 37px;
+            border: 1px solid rgba(105, 190, 245, .45);
+            border-radius: 50%;
+            animation: orbit-turn 14s linear infinite;
         }
 
-        @media (max-width: 600px) {
-            .atom {
-                transform: scale(0.85);
-                margin-bottom: 15px;
-            }
+        .atom-orbit:nth-child(2) { transform: translate(-50%, -50%) rotate(60deg); animation-duration: 17s; animation-direction: reverse; }
+        .atom-orbit:nth-child(3) { transform: translate(-50%, -50%) rotate(-60deg); animation-duration: 20s; }
+        .atom-orbit:first-child { transform: translate(-50%, -50%) rotate(0deg); }
 
-            .loader-subtitle {
-                font-size: 11px;
-            }
+        .atom-electron {
+            position: absolute;
+            top: 50%;
+            right: 7px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #8de0ff;
+            box-shadow: 0 0 12px rgba(91, 205, 255, .95);
+            transform: translateY(-50%);
+        }
+
+        .atom-core {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 13px;
+            height: 13px;
+            border: 2px solid rgba(208, 244, 255, .9);
+            border-radius: 50%;
+            background: #4aa9e8;
+            box-shadow: 0 0 21px rgba(73, 176, 236, .72);
+            transform: translate(-50%, -50%);
+        }
+
+        .loader-eyebrow { margin: 0 0 10px; color: #70c9fa; }
+        .loader-main h1 {
+            max-width: 390px;
+            margin: 0 auto;
+            font-size: clamp(25px, 6vw, 34px);
+            font-weight: 650;
+            letter-spacing: -.045em;
+            line-height: 1.14;
+        }
+
+        .loader-description {
+            margin: 12px 0 0;
+            color: #a2b0c5;
+            font-size: 14px;
+            line-height: 1.55;
+        }
+
+        .loader-start-button {
+            margin-top: 21px;
+            padding: 12px 24px;
+            border: 1px solid rgba(133, 211, 255, .48);
+            border-radius: 999px;
+            background: linear-gradient(110deg, #267dd0, #278dba);
+            box-shadow: 0 8px 26px rgba(37, 132, 195, .25);
+            color: #f5fbff;
+            cursor: pointer;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 650;
+            transition: filter .2s ease, transform .2s ease;
+        }
+
+        .loader-start-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+        .loader-start-button:focus-visible { outline: 2px solid #a6e4ff; outline-offset: 4px; }
+
+        .loader-progress { margin-top: 29px; text-align: left; }
+
+        #status {
+            display: block;
+            min-height: 18px;
+            overflow: hidden;
+            color: #dce8f7;
+            font-size: 12px;
+            font-weight: 580;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        #progress {
+            display: block;
+            width: 100%;
+            height: 7px;
+            margin: 12px 0 10px;
+            overflow: hidden;
+            appearance: none;
+            border: 0;
+            border-radius: 99px;
+            background: #202c3e;
+        }
+
+        #progress::-webkit-progress-bar { border-radius: 99px; background: #202c3e; }
+        #progress::-webkit-progress-value { border-radius: 99px; background: linear-gradient(90deg, #4e9ef0, #6ce1e0); box-shadow: 0 0 14px rgba(83, 192, 230, .32); transition: width .25s ease; }
+        #progress::-moz-progress-bar { border-radius: 99px; background: linear-gradient(90deg, #4e9ef0, #6ce1e0); box-shadow: 0 0 14px rgba(83, 192, 230, .32); }
+
+        .loader-progress-foot { color: #7788a0; font-size: 9px; letter-spacing: .08em; }
+        .loader-live { display: inline-flex; align-items: center; gap: 6px; color: #91a6be; }
+        .loader-live::before { width: 5px; height: 5px; border-radius: 50%; background: #63d8b3; box-shadow: 0 0 8px rgba(99, 216, 179, .65); content: ""; }
+
+        .loader-facts {
+            justify-content: center;
+            gap: clamp(18px, 7vw, 38px);
+            padding-top: 21px;
+            border-top: 1px solid rgba(151, 181, 222, .11);
+        }
+
+        .loader-fact { gap: 7px; color: #d8e2f0; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .loader-fact strong { font-size: 13px; font-weight: 700; }
+        .loader-fact span { font-size: 9px; letter-spacing: .07em; }
+        .loader-note { margin: 0; color: #74839a; font-size: 9px; letter-spacing: .11em; }
+
+        @keyframes orbit-turn { to { rotate: 360deg; } }
+
+        @media (max-width: 480px) {
+            #transfer.loader-screen { gap: 13px; padding: 18px 14px; }
+            .loader-card { padding: 25px 22px; border-radius: 18px; }
+            .loader-main { padding: 29px 0 24px; }
+            .atom-stage { width: 84px; height: 84px; margin-bottom: 20px; }
+            .atom-orbit { width: 80px; height: 32px; }
+            .loader-facts { gap: 15px; }
+            .loader-fact { gap: 5px; font-size: 11px; }
+            .loader-fact span { font-size: 8px; }
+            .loader-note { max-width: 290px; text-align: center; line-height: 1.5; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+        }
+
+        div.emscripten_border { border: 1px solid black; }
+        div.thick_border { border: 4px solid black; }
+
+        /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
+        /* average size of droid screen 470dp x 320dp  */
+        canvas.emscripten {
+            border: 0px none;
+            background-color: transparent;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+
+            padding: 0;
+            margin: 0 auto;
+
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+        }
+
+        .topright{
+           position:absolute;
+           top:0px;
+           right:0px;
+        }
+
+        .bottomright {
+            position:absolute;
+            top: 40%;
+            right: 0px;
+        }
+
+        .center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .trinfo{
+           position:relative;
+           right:0px;
+           border: 1px solid black;
+        }
+
+        .framed{
+           position:relative;
+           top:150px;
+           right:10px;
+           border: 1px solid black;
         }
     </style>
+
+    <script src="https://pygame-web.github.io/archives/0.9//browserfs.min.js"></script>
+
 </head>
 
 <body>
 
-    <!-- FUTURISTIC LOADING SCREEN -->
-
-    <div id="loading-screen">
-        <div class="loader-content">
-
-            <div class="atom">
-                <div class="orbit one"></div>
-                <div class="orbit two"></div>
-                <div class="orbit three"></div>
-                <div class="nucleus"></div>
+    <div id="transfer" class="loader-screen" role="region" aria-label="Зареждане на периодичната таблица">
+        <section class="loader-card">
+            <div class="loader-topline">
+                <div class="loader-brand">
+                    <span class="brand-mark" aria-hidden="true">Pe</span>
+                    <span class="brand-copy">
+                        <span class="brand-kicker">Наука / Интерактивно</span>
+                        <span class="brand-name">PERIODIC<span>.</span></span>
+                    </span>
+                </div>
+                <span class="edition-pill">Уеб версия</span>
             </div>
 
-            <div class="loader-title">PERIODIC TABLE</div>
+            <div class="loader-main">
+                <div class="atom-stage" aria-hidden="true">
+                    <span class="atom-orbit"><i class="atom-electron"></i></span>
+                    <span class="atom-orbit"><i class="atom-electron"></i></span>
+                    <span class="atom-orbit"><i class="atom-electron"></i></span>
+                    <span class="atom-core"></span>
+                </div>
+                <p class="loader-eyebrow">Изследовател на елементите</p>
+                <h1>Елементите оживяват.</h1>
+                <p class="loader-description" id="loader-description">Подготвяме интерактивната периодична таблица.</p>
+                <button class="loader-start-button" id="start-button" type="button" hidden>Започни</button>
 
-            <div class="loader-subtitle">
-                SCIENCE • ELEMENTS • DISCOVERY
+                <div class="loader-progress">
+                    <div class="loader-progress-heading">
+                        <div id="status" role="status" aria-live="polite" aria-atomic="true">Подготовка на таблицата...</div>
+                    </div>
+                    <progress value="0" max="100" id="progress" aria-label="Напредък на зареждането">0%</progress>
+                    <div class="loader-progress-foot">
+                        <span id="loader-progress-label">Зареждане на библиотеката с елементи</span>
+                        <span class="loader-live" id="loader-live">В процес</span>
+                    </div>
+                </div>
             </div>
 
-            <div class="progress-container">
-                <div id="progress-bar"></div>
+            <div class="loader-facts" aria-label="Факти за периодичната таблица">
+                <div class="loader-fact"><strong>118</strong><span>елемента</span></div>
+                <div class="loader-fact"><strong>18</strong><span>групи</span></div>
+                <div class="loader-fact"><strong>7</strong><span>периода</span></div>
             </div>
-
-            <div id="progress-text">0%</div>
-        </div>
-
-        <div class="loader-footer">
-            INITIALIZING SCIENCE SYSTEM
-        </div>
+        </section>
+        <p class="loader-note">Малко химия, след малко.</p>
     </div>
 
-    <!-- ORIGINAL PYGAME STARTUP -->
 
-    <script
-        src="https://pygame-web.github.io/archives/0.9/pythons.js"
-        type="module"
-        id="site"
-        data-LINES="57"
-        data-CONSOLE="25"
-        data-python="python3.12"
-        data-os="vtx,fs,snd,gui"
-        async
-        defer>
-    </script>
+    <canvas class="emscripten" id="canvas"
+width="1px"
+height="1px"
+    oncontextmenu="event.preventDefault()" tabindex=1>
+    </canvas>
 
-    <script type="module">
+    <div id=html></div>
 
-        async function custom_site() {
+    <div id=crt  class=bottomright >
 
-            import sys
-            import asyncio
-            import platform
-            import json
-            from pathlib import Path
-            import embed
-            import pygame
+        <div id="system" hidden>
+            <div class="button-container">
+                <button id="aiostop" disabled>AIO ⏏︎</button>
+                <button id="aiopaused_true" disabled>AIO ■</button>
+                <button id="aiopaused_false" disabled>AIO ▶</button>
+                <button id="pygame_mixer_music_pause" disabled>Music ■</button>
+            </div>
 
-            platform.document.body.style.background = "#7f7f7f"
+            <div class="button-container">
+                <div id=load_min>min</div>
+                <div id=load_avg>avg</div>
+                <div id=load_max>max</div>
+              <button id="load_rst" disabled>RESET</button>
+            </div>
 
-            pygame.display.set_mode(
-                [ux(.100), uy(.100)],
-                pygame.SRCALPHA,
-                32
-            )
+            <div id="level">(battery level unknown)</div>
+            <div id="stateBattery">(charging state unknown)</div>
 
-            compose()
+        </div>
 
-            platform.window.transfer.hidden = true
-            platform.window.canvas.style.visibility = "visible"
+        <div id=box class="emscripten_border" hidden=true>
 
-            apk = "periodic.apk"
-            bundle = "periodic"
+            <div id="info" class="trinfo"></div>
 
-            appdir = Path(f"/data/data/{bundle}")
-            appdir.mkdir()
+            <iframe id="iframe" class="framed" name="iframe"
+width="470px" height="90%"
+allowtransparency="true"
+style="z-index: 10;"
+style="background: #FFFFFF;"
+frameborder="1"
+                allowfullscreen="true"
+                webkitallowfullscreen="true"
+                msallowfullscreen="true"
+                mozallowfullscreen="true"
+                sandbox="allow-same-origin allow-top-navigation allow-scripts allow-pointer-lock"
+                allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated"
+                src="https://pygame-web.github.io/archives/0.9/empty.html"
+                scrolling="yes">
+            </iframe>
+        </div>
 
-            cfg = {
-                "xtermjs": "1",
-                "_sdl2": "canvas",
-                "user_canvas": 0,
-                "user_canvas_managed": 0,
-                "ume_block": 1,
-                "can_close": 0,
-                "archive": "periodic",
-                "gui_debug": 3,
-                "cdn": "https://pygame-web.github.io/archives/0.9/",
-                "autorun": 0,
-                "PYBUILD": "3.12"
+    </div>
+
+
+    <div id="dlg" hidden>
+        <input type="file" id="dlg_multifile" multiple accept="image/*">
+        <label for="dlg_multifile">Select files</label>
+    </div>
+
+    <div id="pyconsole">
+        <div id="terminal" tabIndex=1 align="left"></div>
+    </div>
+
+    <script type="application/javascript">
+
+    async function custom_onload(debug_hidden) {
+        // this is called before anything python is loaded
+        // make your js customization here
+        console.log(__FILE__, "custom_onload")
+
+        pyconsole.hidden = debug_hidden
+        system.hidden = debug_hidden
+        transfer.hidden = debug_hidden
+        info.hidden = debug_hidden
+        box.hidden =  debug_hidden
+
+    }
+
+    function custom_prerun(){
+        // no python main and no (MEMFS + VFS) yet.
+        console.log(__FILE__, "custom_prerun")
+
+    }
+
+    function custom_postrun(){
+        // python main and no VFS filesystem yet.
+        console.log(__FILE__, "custom_postrun")
+
+        // prevent ff horizontal scroll
+        window.addEventListener("keydown", function(e) {
+            if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) {
+                if (!python.config.debug)
+                    e.preventDefault();
             }
+        }, false);
 
-            track = platform.window.MM.prepare(
-                apk,
-                json.dumps(cfg)
-            )
+    }
 
-            pg_bar = None
+    function showStartPrompt() {
+        document.getElementById("loader-description").textContent =
+            "Докоснете бутона, за да отключите звука и да стартирате таблицата.";
+        document.getElementById("status").textContent = "Изисква се едно докосване";
+        document.getElementById("progress").hidden = true;
+        document.getElementById("loader-progress-label").textContent = "Докоснете, за да продължите";
+        document.getElementById("loader-live").textContent = "Готови";
+        document.getElementById("start-button").hidden = false;
+        document.getElementById("transfer").hidden = false;
+    }
 
-            while not track.ready:
-                await asyncio.sleep(0.1)
+    function debug() {
+        // allow to gain access to dev tools from js console
+        // but only on desktop. difficult to reach when in iframe
+        python.config.debug = true
+        custom_onload(false)
+        Module.PyRun_SimpleString("shell.uptime()")
+        window_resize()
+    }
 
-            platform.run_main(
-                PyConfig,
-                loaderhome=appdir / "assets",
-                loadermain=None
-            )
+    function info_inline(data){
+        document.getElementById("info").innerHTML = data
+    }
 
-            while embed.counter() < 0:
-                await asyncio.sleep(0.1)
+    function info_online(url) {
+        // display info about current APK
+        fetch( url /*, options */)
+            .then((response) => response.text())
+            .then((html) => {
+                info_inline(html);
+        })
+        .catch((error) => {
+            console.warn(error);
+        });
+    }
 
-            main = appdir / "assets" / "main.py"
+    function frame_online(url) {
+        window.frames["iframe"].location = url;
+    }
 
-            await TopLevel_async_handler.start_toplevel(
-                platform.shell,
-                console=window.python.config.debug
-            )
-
-            __file__ = str(main)
-
-            def ui_callback():
-                pass
-
-            while not platform.window.MM.UME:
-                await asyncio.sleep(0.1)
-
-            pygame.display.flip()
-
-            await platform.shell.runpy(
-                main,
-                callback=ui_callback
-            )
-
-        asyncio.run(custom_site())
-
-    </script>
-
-    <!-- ORIGINAL PYGAME HTML ELEMENTS -->
-
-    <div id="transfer"></div>
-    <div id="html"></div>
-    <div id="crt"></div>
-    <div id="system"></div>
-    <div id="box"></div>
-
-    <canvas id="canvas"></canvas>
-
-    <div id="status"></div>
-    <div id="progress"></div>
-
-    <div id="pyconsole"></div>
-
-    <!-- BROWSERFS SCRIPT REMOVED: OLD DEPENDENCY -->
-
-    <!-- LOADING SCREEN TIMER -->
-
-    <script>
-        const loadingScreen = document.getElementById("loading-screen");
-        const progressBar = document.getElementById("progress-bar");
-        const progressText = document.getElementById("progress-text");
-
-        const loadingDuration = 3000;
-        const startTime = performance.now();
-
-        function updateLoadingScreen(now) {
-            const elapsed = now - startTime;
-            const progress = Math.min(
-                (elapsed / loadingDuration) * 100,
-                100
-            );
-
-            progressBar.style.width = progress + "%";
-            progressText.textContent = Math.floor(progress) + "%";
-
-            if (progress < 100) {
-                requestAnimationFrame(updateLoadingScreen);
-            } else {
-                setTimeout(() => {
-                    loadingScreen.classList.add("hidden");
-                }, 200);
-            }
-        }
-
-        requestAnimationFrame(updateLoadingScreen);
-
-        function custom_onload(debug_hidden) {
-            document.getElementById("pyconsole").style.display =
-                debug_hidden ? "none" : "block";
-
-            document.getElementById("system").style.display =
-                debug_hidden ? "none" : "block";
-
-            document.getElementById("transfer").style.display =
-                debug_hidden ? "none" : "block";
-
-            document.getElementById("box").style.display =
-                debug_hidden ? "none" : "block";
-        }
-
-        function custom_prerun() {
-        }
-
-        function custom_postrun() {
-            if (navigator.userAgent.indexOf("Firefox") !== -1) {
-                document.body.style.overflowX = "hidden";
-            }
-        }
-
-        function debug() {
-            python.config.debug = true;
-            custom_onload(false);
-
-            Module.PyRun_SimpleString("shell.uptime()");
-            window_resize();
-        }
-
-        function info_inline() {
-        }
-
-        function info_online() {
-        }
-
-        function frame_online() {
-        }
     </script>
 
 </body>
