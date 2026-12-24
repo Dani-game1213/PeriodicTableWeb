@@ -1,13 +1,13 @@
-<html lang="en-us"><script src="https://pygame-web.github.io/archives/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
+<html lang="bg"><script src="https://pygame-web.github.io/archives/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
 
 print("""
-Loading Периодична таблица from periodic.apk
+Loading periodic from periodic.apk
     Pygbag Version : 0.9.2
     Template Version : 0.9.0
     Python  : 3.12
     CDN URL : https://pygame-web.github.io/archives/0.9/
     Screen  : 1280x720
-    Title   : Периодична таблица
+    Title   : periodic
     Folder  : periodic
     Authors : pgw
     SPDX-License-Identifier: cookiecutter.spdx
@@ -16,8 +16,8 @@ Loading Периодична таблица from periodic.apk
 
 
 # screen pixels (real, hardware)
-WIDTH=1280
-HEIGHT=720
+WIDTH=1024  # 1280
+HEIGHT=600  # 720
 
 # reference/idealized screen pixels
 REFX = 1980
@@ -62,8 +62,6 @@ async def custom_site():
     import embed
 
 
-    platform.document.body.style.background = "#090e1a"
-
     import pygame
 
     def compose():
@@ -79,13 +77,12 @@ async def custom_site():
 
     compose()
 
-    platform.window.transfer.hidden = false
+    platform.window.transfer.hidden = true
     platform.window.canvas.style.visibility = "visible"
 
 
 
-    # Version the asset so browsers do not keep executing an older cached APK.
-    apk = "periodic-v2.apk"
+    apk = "periodic.apk"
 
     bundle = "periodic"
 
@@ -109,10 +106,18 @@ async def custom_site():
 
     track = platform.window.MM.prepare(apk, json.dumps(cfg))
 
+    marginx = ux(.020) # 20%
+    marginy = uy(.045) # 45%
+
+
     def pg_bar(pos):
+        nonlocal marginx, marginy
+        # resolution of progress bar, recalculate since it may not be know yet.
         total = track.len or 10  # avoid div0
-        platform.window.progress.max = total
-        platform.window.progress.value = pos
+        slot = ux(.060)/ total # 60%
+
+        pygame.draw.rect(screen,(10,10,10),( marginx-ux(10), marginy-uy(10), (total*slot)+ux(20), uy(110) ) )
+        pygame.draw.rect(screen,(0,255,0), ( marginx, marginy, track.pos*slot, uy(90)) )
 
     # wait until zip mount + overlayfs is complete
     while not track.ready:
@@ -144,13 +149,27 @@ async def custom_site():
     __import__(__name__).__file__ = str(main)
 
 
+    # now make a prompt
+    fnt = pygame.sysfont.SysFont("freesans",  uy(80) )
+
     def ui_callback(pkg, error=None):
+        nonlocal fnt
         if error:
-            platform.window.status.textContent = f"{error}"
+            prompt = fnt.render(f"{error}", True, "black")
         else:
-            platform.window.status.textContent = f"Setting [{pkg}] up"
+            prompt = fnt.render(f"Setting [{pkg}] up", True, "black")
         pg_bar(track.len)
+        screen.blit(prompt, ( marginx+ ux(80), marginy - uy(10) ) )
         compose()
+
+    # test/wait if user media interaction required
+    if not platform.window.MM.UME:
+        platform.window.showStartPrompt()
+        print("""
+        * Waiting for media user engagement : please click/touch page *
+    """)
+        while not platform.window.MM.UME:
+            await asyncio.sleep(.1)
 
     # cleanup
     platform.window.transfer.hidden = true
@@ -211,7 +230,7 @@ config = {
     _sdl2 : "canvas",
     user_canvas : 0,
     user_canvas_managed : 0,
-    ume_block : 0,
+    ume_block : 1,
     can_close : 0,
     archive : "periodic",
     gui_debug : 3,
@@ -239,73 +258,305 @@ config = {
     <link rel="icon" type="image/png" href="favicon.png" sizes="16x16">
 
     <style>
-        #transfer {
+        :root {
+            color-scheme: dark;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #080d18;
+            color: #f3f7ff;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-width: 320px;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse at 50% 42%, rgba(32, 67, 111, .24), transparent 49%),
+                #080d18;
+            color: #f3f7ff;
+        }
+
+        #transfer.loader-screen {
             position: fixed;
-            z-index: 20;
+            z-index: 10;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding: 28px 20px;
+            overflow-x: hidden;
+            overflow-y: auto;
+            background:
+                radial-gradient(ellipse at 50% 43%, rgba(25, 55, 96, .25), transparent 54%),
+                #080d18;
+            text-align: left;
+        }
+
+        #transfer.loader-screen[hidden] {
+            display: none !important;
+        }
+
+        #transfer.loader-screen::before,
+        #transfer.loader-screen::after {
+            position: absolute;
+            inset: 0;
+            content: "";
+            pointer-events: none;
+        }
+
+        #transfer.loader-screen::before {
+            background-image:
+                linear-gradient(rgba(133, 166, 207, .045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(133, 166, 207, .045) 1px, transparent 1px);
+            background-size: 54px 54px;
+            mask-image: radial-gradient(ellipse at center, #000 12%, transparent 76%);
+        }
+
+        #transfer.loader-screen::after {
+            inset: auto auto 50% 50%;
+            width: min(760px, 95vw);
+            aspect-ratio: 1;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(48, 113, 181, .09), transparent 68%);
+            transform: translate(-50%, 50%);
+        }
+
+        .loader-card,
+        .loader-note {
+            position: relative;
+            z-index: 1;
+            width: min(100%, 520px);
+        }
+
+        .loader-card {
+            flex: 0 0 auto;
+            padding: clamp(24px, 5vw, 40px);
+            overflow: hidden;
+            border: 1px solid rgba(151, 181, 222, .15);
+            border-radius: 22px;
+            background: linear-gradient(150deg, rgba(19, 30, 49, .96), rgba(12, 20, 35, .97));
+            box-shadow: 0 28px 90px rgba(0, 0, 0, .38), inset 0 1px rgba(255, 255, 255, .035);
+        }
+
+        .loader-card::before {
+            position: absolute;
+            top: 0;
+            left: 12%;
+            width: 76%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(99, 194, 255, .55), transparent);
+            content: "";
+        }
+
+        .loader-topline,
+        .loader-brand,
+        .loader-progress-heading,
+        .loader-progress-foot,
+        .loader-facts,
+        .loader-fact {
+            display: flex;
+            align-items: center;
+        }
+
+        .loader-topline,
+        .loader-progress-heading,
+        .loader-progress-foot { justify-content: space-between; }
+
+        .loader-brand { gap: 11px; }
+
+        .brand-mark {
+            display: grid;
+            width: 38px;
+            height: 38px;
+            place-items: center;
+            border: 1px solid rgba(102, 194, 255, .3);
+            border-radius: 12px;
+            background: linear-gradient(145deg, rgba(57, 141, 211, .2), rgba(51, 79, 148, .14));
+            color: #9cddff;
+            font-size: 13px;
+            font-weight: 750;
+            letter-spacing: -.06em;
+        }
+
+        .brand-copy { display: grid; gap: 3px; }
+        .brand-kicker,
+        .loader-eyebrow,
+        .loader-fact span,
+        .loader-progress-foot,
+        .edition-pill,
+        .loader-note {
+            color: #8293ac;
+            font-size: 10px;
+            font-weight: 650;
+            letter-spacing: .13em;
+            text-transform: uppercase;
+        }
+
+        .brand-name { font-size: 13px; font-weight: 760; letter-spacing: .1em; }
+        .brand-name span { color: #69c8ff; }
+
+        .edition-pill {
+            padding: 7px 9px;
+            border: 1px solid rgba(151, 181, 222, .14);
+            border-radius: 999px;
+            background: rgba(144, 169, 205, .055);
+            color: #a7b6cb;
+            font-size: 9px;
+            letter-spacing: .1em;
+        }
+
+        .loader-main { padding: 35px 0 30px; text-align: center; }
+
+        .atom-stage {
+            position: relative;
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 22px;
+            filter: drop-shadow(0 0 24px rgba(49, 158, 232, .13));
+        }
+
+        .atom-orbit {
+            position: absolute;
             top: 50%;
             left: 50%;
-            width: min(420px, calc(100vw - 48px));
-            box-sizing: border-box;
-            padding: 26px 28px 28px;
+            width: 94px;
+            height: 37px;
+            border: 1px solid rgba(105, 190, 245, .45);
+            border-radius: 50%;
+            animation: orbit-turn 14s linear infinite;
+        }
+
+        .atom-orbit:nth-child(2) { transform: translate(-50%, -50%) rotate(60deg); animation-duration: 17s; animation-direction: reverse; }
+        .atom-orbit:nth-child(3) { transform: translate(-50%, -50%) rotate(-60deg); animation-duration: 20s; }
+        .atom-orbit:first-child { transform: translate(-50%, -50%) rotate(0deg); }
+
+        .atom-electron {
+            position: absolute;
+            top: 50%;
+            right: 7px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #8de0ff;
+            box-shadow: 0 0 12px rgba(91, 205, 255, .95);
+            transform: translateY(-50%);
+        }
+
+        .atom-core {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 13px;
+            height: 13px;
+            border: 2px solid rgba(208, 244, 255, .9);
+            border-radius: 50%;
+            background: #4aa9e8;
+            box-shadow: 0 0 21px rgba(73, 176, 236, .72);
             transform: translate(-50%, -50%);
-            border: 1px solid #2b3b53;
-            border-radius: 14px;
-            background: #111a2b;
-            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-            color: #ebf2ff;
         }
 
-        #loading-title {
-            margin-bottom: 8px;
-            font-size: 24px;
-            font-weight: 800;
-            letter-spacing: 0.04em;
-            color: #ebf2ff;
+        .loader-eyebrow { margin: 0 0 10px; color: #70c9fa; }
+        .loader-main h1 {
+            max-width: 390px;
+            margin: 0 auto;
+            font-size: clamp(25px, 6vw, 34px);
+            font-weight: 650;
+            letter-spacing: -.045em;
+            line-height: 1.14;
         }
 
-        #loading-subtitle {
-            margin-bottom: 22px;
-            font-size: 13px;
-            letter-spacing: 0.06em;
-            color: #97a6be;
+        .loader-description {
+            margin: 12px 0 0;
+            color: #a2b0c5;
+            font-size: 14px;
+            line-height: 1.55;
         }
+
+        .loader-start-button {
+            margin-top: 21px;
+            padding: 12px 24px;
+            border: 1px solid rgba(133, 211, 255, .48);
+            border-radius: 999px;
+            background: linear-gradient(110deg, #267dd0, #278dba);
+            box-shadow: 0 8px 26px rgba(37, 132, 195, .25);
+            color: #f5fbff;
+            cursor: pointer;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 650;
+            transition: filter .2s ease, transform .2s ease;
+        }
+
+        .loader-start-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+        .loader-start-button:focus-visible { outline: 2px solid #a6e4ff; outline-offset: 4px; }
+
+        .loader-progress { margin-top: 29px; text-align: left; }
 
         #status {
             display: block;
-            margin: 0 0 12px;
-            font-size: 15px;
-            font-weight: 700;
-            letter-spacing: 0.02em;
-            color: #ebf2ff;
+            min-height: 18px;
+            overflow: hidden;
+            color: #dce8f7;
+            font-size: 12px;
+            font-weight: 580;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         #progress {
             display: block;
             width: 100%;
-            height: 10px;
+            height: 7px;
+            margin: 12px 0 10px;
             overflow: hidden;
-            border: 1px solid #2b3b53;
-            border-radius: 999px;
-            background: #171f2d;
-            accent-color: #5bb4ff;
+            appearance: none;
+            border: 0;
+            border-radius: 99px;
+            background: #202c3e;
         }
 
-        #progress::-webkit-progress-bar {
-            border-radius: 999px;
-            background: #171f2d;
+        #progress::-webkit-progress-bar { border-radius: 99px; background: #202c3e; }
+        #progress::-webkit-progress-value { border-radius: 99px; background: linear-gradient(90deg, #4e9ef0, #6ce1e0); box-shadow: 0 0 14px rgba(83, 192, 230, .32); transition: width .25s ease; }
+        #progress::-moz-progress-bar { border-radius: 99px; background: linear-gradient(90deg, #4e9ef0, #6ce1e0); box-shadow: 0 0 14px rgba(83, 192, 230, .32); }
+
+        .loader-progress-foot { color: #7788a0; font-size: 9px; letter-spacing: .08em; }
+        .loader-live { display: inline-flex; align-items: center; gap: 6px; color: #91a6be; }
+        .loader-live::before { width: 5px; height: 5px; border-radius: 50%; background: #63d8b3; box-shadow: 0 0 8px rgba(99, 216, 179, .65); content: ""; }
+
+        .loader-facts {
+            justify-content: center;
+            gap: clamp(18px, 7vw, 38px);
+            padding-top: 21px;
+            border-top: 1px solid rgba(151, 181, 222, .11);
         }
 
-        #progress::-webkit-progress-value {
-            border-radius: 999px;
-            background: #5bb4ff;
+        .loader-fact { gap: 7px; color: #d8e2f0; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .loader-fact strong { font-size: 13px; font-weight: 700; }
+        .loader-fact span { font-size: 9px; letter-spacing: .07em; }
+        .loader-note { margin: 0; color: #74839a; font-size: 9px; letter-spacing: .11em; }
+
+        @keyframes orbit-turn { to { rotate: 360deg; } }
+
+        @media (max-width: 480px) {
+            #transfer.loader-screen { gap: 13px; padding: 18px 14px; }
+            .loader-card { padding: 25px 22px; border-radius: 18px; }
+            .loader-main { padding: 29px 0 24px; }
+            .atom-stage { width: 84px; height: 84px; margin-bottom: 20px; }
+            .atom-orbit { width: 80px; height: 32px; }
+            .loader-facts { gap: 15px; }
+            .loader-fact { gap: 5px; font-size: 11px; }
+            .loader-fact span { font-size: 8px; }
+            .loader-note { max-width: 290px; text-align: center; line-height: 1.5; }
         }
 
-        #progress::-moz-progress-bar {
-            border-radius: 999px;
-            background: #5bb4ff;
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
         }
 
-        div.emscripten { text-align: center; }
         div.emscripten_border { border: 1px solid black; }
         div.thick_border { border: 4px solid black; }
 
@@ -319,7 +570,7 @@ config = {
             z-index: 5;
 
             padding: 0;
-            margin: 0;
+            margin: 0 auto;
 
             position: absolute;
             top: 0;
@@ -328,20 +579,60 @@ config = {
             right: 0;
         }
 
-        html {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
+        @media (min-width: 900px) and (min-height: 700px) {
+            canvas.emscripten {
+                width: 100vw !important;
+                height: 100vh !important;
+                margin: 0 !important;
+            }
         }
 
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 0;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
-            background-color: #090e1a;
+        #mobile-pan-hint {
+            display: none;
+        }
+
+        @media (max-width: 899px), (max-height: 699px) {
+            html {
+                overflow: auto;
+            }
+
+            body {
+                height: auto;
+                min-height: 100vh;
+                overflow: visible;
+            }
+
+            canvas.emscripten {
+                position: relative !important;
+                inset: auto !important;
+                display: block;
+                width: auto !important;
+                height: auto !important;
+                margin: 0 !important;
+                touch-action: pan-x pan-y;
+            }
+
+            #mobile-pan-hint {
+                position: fixed;
+                z-index: 8;
+                right: 8px;
+                bottom: 8px;
+                display: block;
+                padding: 7px 10px;
+                border: 1px solid rgba(151, 181, 222, .28);
+                border-radius: 999px;
+                background: rgba(8, 13, 24, .9);
+                color: #c7d3e5;
+                font-size: 11px;
+                font-weight: 600;
+                pointer-events: none;
+            }
+        }
+
+        @media (max-height: 499px) {
+            #mobile-pan-hint {
+                display: none;
+            }
         }
 
         .topright{
@@ -374,6 +665,180 @@ config = {
            right:10px;
            border: 1px solid black;
         }
+
+        :root,
+        body {
+            background: #030507;
+            color: #f1f2e8;
+        }
+
+        #transfer.loader-screen {
+            gap: 18px;
+            padding: 24px;
+            overflow: hidden;
+            background: radial-gradient(ellipse at center, #0b1112 0%, #050708 48%, #030507 100%);
+            text-align: center;
+        }
+
+        #transfer.loader-screen::before,
+        #transfer.loader-screen::after {
+            display: none;
+        }
+
+        .loader-card {
+            width: auto;
+            max-width: 100%;
+            padding: 0;
+            overflow: visible;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            text-align: center;
+        }
+
+        .loader-card::before {
+            display: none;
+        }
+
+        .loader-topline,
+        .loader-eyebrow,
+        .loader-facts,
+        .loader-note {
+            display: none;
+        }
+
+        .loader-main {
+            padding: 0;
+            text-align: center;
+        }
+
+        .loader-table {
+            display: grid;
+            grid-template-columns: repeat(3, 58px);
+            gap: 8px;
+            width: max-content;
+            margin: 0 auto 18px;
+        }
+
+        .loader-element {
+            --element-color: #e5d65f;
+            position: relative;
+            display: grid;
+            width: 58px;
+            height: 58px;
+            place-items: center;
+            border: 1px solid color-mix(in srgb, var(--element-color) 72%, transparent);
+            border-radius: 3px;
+            background: linear-gradient(145deg, rgba(23, 27, 21, .96), rgba(10, 13, 12, .98));
+            box-shadow: 0 0 18px color-mix(in srgb, var(--element-color) 13%, transparent);
+            color: var(--element-color);
+            animation: loader-cell-pulse 1.8s ease-in-out infinite;
+        }
+
+        .loader-element::before {
+            position: absolute;
+            top: 4px;
+            left: 5px;
+            content: attr(data-number);
+            font-size: 8px;
+            line-height: 1;
+            opacity: .72;
+        }
+
+        .loader-element strong {
+            font-size: 22px;
+            font-weight: 650;
+            letter-spacing: -.04em;
+        }
+
+        .loader-element:nth-child(2) { --element-color: #d4e184; animation-delay: .12s; }
+        .loader-element:nth-child(3) { --element-color: #e6d55d; animation-delay: .24s; }
+        .loader-element:nth-child(4) { --element-color: #a9c975; animation-delay: .36s; }
+        .loader-element:nth-child(5) { --element-color: #b8d77b; animation-delay: .48s; }
+        .loader-element:nth-child(6) { --element-color: #e4d27a; animation-delay: .60s; }
+
+        .loader-main h1 {
+            margin: 0;
+            color: #e4e8e3;
+            font-size: clamp(16px, 2.5vw, 20px);
+            font-weight: 550;
+            letter-spacing: .015em;
+            line-height: 1.35;
+        }
+
+        .loader-description {
+            max-width: 320px;
+            margin: 14px auto 0;
+            color: #abb7b2;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .loader-description[hidden],
+        .loader-start-button[hidden] {
+            display: none;
+        }
+
+        #transfer.requires-start .loader-description {
+            display: block;
+        }
+
+        .loader-start-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 18px;
+            padding: 10px 22px;
+            border: 1px solid rgba(220, 224, 197, .55);
+            border-radius: 4px;
+            background: #20271a;
+            color: #eef0dd;
+            cursor: pointer;
+            font: inherit;
+            font-size: 14px;
+            transition: background-color .18s ease, transform .18s ease;
+        }
+
+        .loader-start-button:hover {
+            background: #2c3523;
+            transform: translateY(-1px);
+        }
+
+        .loader-start-button:focus-visible {
+            outline: 2px solid #e5d65f;
+            outline-offset: 4px;
+        }
+
+        .loader-progress {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        @keyframes loader-cell-pulse {
+            0%, 100% {
+                opacity: .72;
+                transform: translateY(0) scale(.98);
+                filter: brightness(.9);
+            }
+            50% {
+                opacity: 1;
+                transform: translateY(-3px) scale(1.03);
+                filter: brightness(1.15);
+            }
+        }
+
+        @media (max-width: 480px) {
+            #transfer.loader-screen { padding: 18px; }
+            .loader-table { grid-template-columns: repeat(3, 48px); gap: 7px; }
+            .loader-element { width: 48px; height: 48px; }
+            .loader-element strong { font-size: 19px; }
+        }
     </style>
 
     <script src="https://pygame-web.github.io/archives/0.9//browserfs.min.js"></script>
@@ -382,13 +847,33 @@ config = {
 
 <body>
 
-    <div id="transfer" align=center>
-        <div id="loading-title">ПЕРИОДИЧНА ТАБЛИЦА</div>
-        <div id="loading-subtitle">Подготвяне на интерактивната таблица</div>
-        <div class="emscripten" id="status">Изтегляне...</div>
-        <div class="emscripten">
-            <progress value="0" max="100" id="progress"></progress>
-        </div>
+    <div id="transfer" class="loader-screen" role="region" aria-label="Зареждане на периодичната таблица">
+        <section class="loader-card">
+            <div class="loader-main">
+                <div class="loader-table" aria-hidden="true">
+                    <span class="loader-element" data-number="1"><strong>H</strong></span>
+                    <span class="loader-element" data-number="2"><strong>He</strong></span>
+                    <span class="loader-element" data-number="6"><strong>C</strong></span>
+                    <span class="loader-element" data-number="14"><strong>Si</strong></span>
+                    <span class="loader-element" data-number="26"><strong>Fe</strong></span>
+                    <span class="loader-element" data-number="79"><strong>Au</strong></span>
+                </div>
+                <h1>Периодична таблица</h1>
+                <p class="loader-description" id="loader-description" hidden>Подготвяме интерактивната периодична таблица.</p>
+                <button class="loader-start-button" id="start-button" type="button" hidden>Започни</button>
+
+                <div class="loader-progress">
+                    <div class="loader-progress-heading">
+                        <div id="status" role="status" aria-live="polite" aria-atomic="true">Подготовка на таблицата...</div>
+                    </div>
+                    <progress value="0" max="100" id="progress" aria-label="Напредък на зареждането">0%</progress>
+                    <div class="loader-progress-foot">
+                        <span id="loader-progress-label">Зареждане на библиотеката с елементи</span>
+                        <span class="loader-live" id="loader-live">В процес</span>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
 
 
@@ -397,6 +882,7 @@ width="1px"
 height="1px"
     oncontextmenu="event.preventDefault()" tabindex=1>
     </canvas>
+    <div id="mobile-pan-hint" aria-hidden="true">Плъзнете хоризонтално за цялата таблица</div>
 
     <div id=html></div>
 
@@ -488,6 +974,21 @@ frameborder="1"
             }
         }, false);
 
+    }
+
+    function showStartPrompt() {
+        const transfer = document.getElementById("transfer");
+        const description = document.getElementById("loader-description");
+        description.textContent =
+            "Докоснете бутона, за да отключите звука и да стартирате таблицата.";
+        description.hidden = false;
+        transfer.classList.add("requires-start");
+        document.getElementById("status").textContent = "Изисква се едно докосване";
+        document.getElementById("progress").hidden = true;
+        document.getElementById("loader-progress-label").textContent = "Докоснете, за да продължите";
+        document.getElementById("loader-live").textContent = "Готови";
+        document.getElementById("start-button").hidden = false;
+        document.getElementById("transfer").hidden = false;
     }
 
     function debug() {
